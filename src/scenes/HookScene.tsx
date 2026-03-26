@@ -137,7 +137,7 @@ export const HookScene: React.FC = () => {
               WebkitTextFillColor: "transparent",
             }}
           >
-            Cloud
+            AI Powered Homelab
           </h1>
         </div>
 
