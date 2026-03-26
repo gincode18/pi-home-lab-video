@@ -1,9 +1,10 @@
 import {
   AbsoluteFill,
+  Audio,
   interpolate,
+  OffthreadVideo,
   useCurrentFrame,
   useVideoConfig,
-  Video,
   staticFile,
 } from "remotion";
 import { useState } from "react";
@@ -11,7 +12,7 @@ import { useState } from "react";
 export const ScreenRecordingScene: React.FC = () => {
   const frame = useCurrentFrame();
   const { durationInFrames, fps } = useVideoConfig();
-  const [missing, setMissing] = useState(false);
+  const [missing] = useState(false);
 
   // Fade in over first 0.5s, fade out over last 0.5s
   const fadeIn = interpolate(frame, [0, fps * 0.5], [0, 1], {
@@ -66,10 +67,9 @@ export const ScreenRecordingScene: React.FC = () => {
 
   return (
     <AbsoluteFill style={{ background: "#000" }}>
-      {/* Audio comes from the video itself — voice recorded during screen capture */}
-      <Video
+      {/* OffthreadVideo is frame-accurate and doesn't get stuck like <Video> */}
+      <OffthreadVideo
         src={staticFile("screen-recording.mp4")}
-        onError={() => setMissing(true)}
         style={{
           width: "100%",
           height: "100%",
@@ -77,6 +77,8 @@ export const ScreenRecordingScene: React.FC = () => {
           opacity,
         }}
       />
+      {/* OffthreadVideo has no audio in browser preview — add it separately */}
+      <Audio src={staticFile("screen-recording.mp4")} volume={1} />
 
       {/* Top-left recording badge */}
       <div

@@ -1,5 +1,5 @@
-import { AbsoluteFill, Audio, Sequence, staticFile } from "remotion";
-import { TransitionSeries, linearTiming, springTiming } from "@remotion/transitions";
+import { AbsoluteFill, Audio, staticFile } from "remotion";
+import { TransitionSeries, linearTiming } from "@remotion/transitions";
 import { fade } from "@remotion/transitions/fade";
 import { slide } from "@remotion/transitions/slide";
 import { wipe } from "@remotion/transitions/wipe";
@@ -17,20 +17,12 @@ import {
 import { SetupScene } from "./scenes/SetupScene";
 import { LearningsScene } from "./scenes/LearningsScene";
 import { OutroScene } from "./scenes/OutroScene";
-import { ScreenRecordingScene } from "./scenes/ScreenRecordingScene";
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Audio flags — set to true once you have the file in public/
+// Audio flags
 // ─────────────────────────────────────────────────────────────────────────────
-const HAS_INTRO_VOICEOVER = true;  // public/voiceover-intro.mp3
-const HAS_OUTRO_VOICEOVER = false; // public/voiceover-outro.mp3 (record this later)
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Props — screenRecordingFrames is auto-detected via calculateMetadata in Root.tsx
-// ─────────────────────────────────────────────────────────────────────────────
-export type PiHomeLabProps = {
-  screenRecordingFrames: number;
-};
+const HAS_INTRO_VOICEOVER = true;
+const HAS_OUTRO_VOICEOVER = true;
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Transition helpers
@@ -43,7 +35,7 @@ const fade20 = () =>
 const slideLeft = () =>
   ({
     presentation: slide({ direction: "from-right" }),
-    timing: springTiming({ config: { damping: 200 }, durationInFrames: T }),
+    timing: linearTiming({ durationInFrames: T }),
   } as const);
 
 const wipeRight = () =>
@@ -53,39 +45,22 @@ const wipeRight = () =>
   } as const);
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Animated duration before the screen recording scene (Hook → Architecture)
-// Each scene contributes (duration − T) to the timeline; last scene (Architecture)
-// contributes its full 450 frames because the transition overlaps INTO the
-// screen recording, not into another animated scene.
+// Duration constants (used in Root.tsx)
+// 4 intro scenes: 240+300+360+450 = 1350, minus 3 transitions (3×20=60) = 1290
+// 8 outro scenes: 270+270+210+270+270+390+390+300 = 2370, minus 7 transitions (7×20=140) = 2230
 // ─────────────────────────────────────────────────────────────────────────────
-export const ANIMATED_BASE = 3480; // all animated scenes (3720) minus 12 transitions (240)
-
-// Start of screen recording in composition time
-// = (240-T) + (300-T) + (360-T) + (450-T) = 220+280+340+430 = 1270
-const SCREEN_RECORDING_START = (240 - T) + (300 - T) + (360 - T) + (450 - T);
+export const INTRO_DURATION = 1290;
+export const OUTRO_DURATION = 2230;
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Composition
+// Intro: Hook → Homelab → Hardware → Architecture
+// Render this first, then FFmpeg concat with screen-recording.mp4
 // ─────────────────────────────────────────────────────────────────────────────
-export const PiHomeLab: React.FC<PiHomeLabProps> = ({ screenRecordingFrames }) => {
-  // Voiceover outro starts when Jellyfin begins — right after the screen recording fades out
-  const outroStart = SCREEN_RECORDING_START + screenRecordingFrames - T;
-
+export const PiHomeLabIntro: React.FC = () => {
   return (
     <AbsoluteFill>
-      {/* ── Intro voiceover — plays during Hook → Architecture ── */}
       {HAS_INTRO_VOICEOVER && (
-        <Sequence from={0} durationInFrames={SCREEN_RECORDING_START} layout="none">
-          <Audio src={staticFile("voiceover-intro.mp3")} volume={1} />
-        </Sequence>
-      )}
-
-      {/* ── Outro voiceover — plays during service cards → Outro ──
-          Set HAS_OUTRO_VOICEOVER = true once public/voiceover-outro.mp3 is recorded */}
-      {HAS_OUTRO_VOICEOVER && (
-        <Sequence from={outroStart} layout="none">
-          <Audio src={staticFile("voiceover-outro.mp3")} volume={1} />
-        </Sequence>
+        <Audio src={staticFile("voiceover-intro.mp3")} volume={1} />
       )}
 
       <TransitionSeries>
@@ -111,14 +86,23 @@ export const PiHomeLab: React.FC<PiHomeLabProps> = ({ screenRecordingFrames }) =
         <TransitionSeries.Sequence durationInFrames={450}>
           <ArchitectureScene />
         </TransitionSeries.Sequence>
-        <TransitionSeries.Transition {...fade20()} />
+      </TransitionSeries>
+    </AbsoluteFill>
+  );
+};
 
-        {/* 05 Screen Recording — plays at exact video duration, audio from the file */}
-        <TransitionSeries.Sequence durationInFrames={screenRecordingFrames}>
-          <ScreenRecordingScene />
-        </TransitionSeries.Sequence>
-        <TransitionSeries.Transition {...fade20()} />
+// ─────────────────────────────────────────────────────────────────────────────
+// Outro: Jellyfin → Immich → qBittorrent → OpenClaw → Pi-hole → Setup → Learnings → Outro
+// Render this separately, then FFmpeg concat after screen-recording.mp4
+// ─────────────────────────────────────────────────────────────────────────────
+export const PiHomeLabOutro: React.FC = () => {
+  return (
+    <AbsoluteFill>
+      {HAS_OUTRO_VOICEOVER && (
+        <Audio src={staticFile("voiceover-outro.mp3")} volume={1} />
+      )}
 
+      <TransitionSeries>
         {/* 06 Jellyfin — 9s = 270 frames */}
         <TransitionSeries.Sequence durationInFrames={270}>
           <JellyfinScene />
